@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Menu Pro - Digital Ordering System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#fff7ed',
+                            100: '#ffedd5',
+                            500: '#f97316',
+                            600: '#ea580c',
+                            900: '#7c2d12',
+                        }
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out',
+                        'slide-up': 'slideUp 0.4s ease-out',
+                        'bounce-slow': 'bounce 2s infinite',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+        .menu-item-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .menu-item-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        .category-pill {
+            transition: all 0.3s ease;
+        }
+        .category-pill.active {
+            background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+            color: white;
+            transform: scale(1.05);
+        }
+        .availability-badge {
+            position: relative;
+            overflow: hidden;
+        }
+        .availability-badge::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+            animation: shimmer 2s infinite;
+        }
+        @keyframes shimmer {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+        .cart-sidebar {
+            transform: translateX(100%);
+            transition: transform 0.3s ease-in-out;
+        }
+        .cart-sidebar.open {
+            transform: translateX(0);
+        }
+        .quantity-btn {
+            transition: all 0.2s;
+        }
+        .quantity-btn:active {
+            transform: scale(0.9);
+        }
+        .admin-panel {
+            display: none;
+        }
+        .admin-panel.active {
+            display: block;
+        }
+        .customer-view {
+            display: block;
+        }
+        .customer-view.hidden {
+            display: none;
+        }
+        .qr-scanner-overlay {
+            background: radial-gradient(circle, transparent 30%, rgba(0,0,0,0.8) 70%);
+        }
+        .live-indicator {
+            animation: pulse-live 2s infinite;
+        }
+        @keyframes pulse-live {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans antialiased">
+
+    <!-- Navigation -->
+    <nav class="fixed w-full z-50 glass-effect border-b border-gray-200 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center space-x-3 cursor-pointer" onclick="showCustomerView()">
+                    <div class="w-10 h-10 bg-gradient-to-br from-brand-500 to-brand-600 rounded-xl flex items-center justify-center text-white font-bold text-xl shadow-lg">
+                        <i class="fas fa-qrcode"></i>
+                    </div>
+                    <span class="font-serif text-2xl font-bold text-gray-900">QR Menu<span class="text-brand-600">Pro</span></span>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <button onclick="toggleAdminPanel()" class="hidden md:flex items-center space-x-2 px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 transition text-gray-700 font-medium">
+                        <i class="fas fa-cog"></i>
+                        <span>Admin</span>
+                    </button>
+                    <button onclick="toggleCart()" class="relative p-2 rounded-full bg-brand-50 text-brand-600 hover:bg-brand-100 transition">
+                        <i class="fas fa-shopping-bag text-xl"></i>
+                        <span id="cart-count" class="absolute -top-1 -right-1 bg-brand-600 text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center transform scale-0 transition-transform duration-300">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Customer View -->
+    <div id="customer-view" class="customer-view pt-16">
+        
+        <!-- Hero Section -->
+        <div class="relative bg-gradient-to-br from-gray-900 via-gray-800 to-brand-900 text-white overflow-hidden">
+            <div class="absolute inset-0 opacity-20">
+                <div class="absolute inset-0" style="background-image: url('data:image/svg+xml,%3Csvg width=\'60\' height=\'60\' viewBox=\'0 0 60 60\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'none\' fill-rule=\'evenodd\'%3E%3Cg fill=\'%23ffffff\' fill-opacity=\'0.1\'%3E%3Cpath d=\'M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z\'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E');"></div>
+            </div>
+            <div class="max-w-7xl mx-auto px-4 py-12 sm:px-6 lg:px-8 relative z-10">
+                <div class="text-center space-y-6 animate-fade-in">
+                    <div class="inline-flex items-center space-x-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-sm border border-white/20">
+                        <span class="live-indicator w-2 h-2 bg-green-400 rounded-full"></span>
+                        <span class="text-sm font-medium">Live Menu Updates</span>
+                    </div>
+                    <h1 class="text-4xl md:text-6xl font-serif font-bold leading-tight">
+                        QR Based Digital Menu <br>
+                        <span class="text-transparent bg-clip-text bg-gradient-to-r from-brand-500 to-yellow-400">And Ordering System</span>
+                    </h1>
+                    <p class="text-xl text-gray-300 max-w-2xl mx-auto">
+                        Experience the future of dining with our QR-based digital menu. Real-time availability, instant ordering, zero contact.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-4 justify-center pt-4">
+                        <button onclick="scrollToMenu()" class="px-8 py-4 bg-brand-600 hover:bg-brand-500 rounded-full font-semibold text-lg transition transform hover:scale-105 shadow-xl flex items-center justify-center space-x-2">
+                            <i class="fas fa-utensils"></i>
+                            <span>View Menu</span>
+                        </button>
+                        <button onclick="showQRScanner()" class="px-8 py-4 bg-white/10 hover:bg-white/20 backdrop-blur-sm border border-white/30 rounded-full font-semibold text-lg transition flex items-center justify-center space-x-2">
+                            <i class="fas fa-camera"></i>
+                            <span>Scan QR Code</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Table Info Bar -->
+        <div class="bg-white border-b border-gray-200 sticky top-16 z-40 shadow-sm">
+            <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center space-x-2 text-gray-700">
+                        <i class="fas fa-chair text-brand-600"></i>
+                        <span class="font-semibold">Table <span id="table-number">12</span></span>
+                    </div>
+                    <div class="h-4 w-px bg-gray-300"></div>
+                    <div class="flex items-center space-x-2 text-gray-600 text-sm">
+                        <i class="fas fa-clock"></i>
+                        <span id="current-time">--:--</span>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2 text-sm text-green-600 font-medium">
+                    <i class="fas fa-wifi animate-pulse"></i>
+                    <span>Connected</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Category Filter -->
+        <div class="max-w-7xl mx-auto px-4 py-6 sticky top-[7.5rem] z-30 bg-gray-50">
+            <div class="flex space-x-3 overflow-x-auto pb-2 scrollbar-hide" id="category-container">
+                <button onclick="filterCategory('all')" class="category-pill active px-6 py-2 rounded-full bg-white border border-gray-200 text-gray-700 font-medium whitespace-nowrap shadow-sm hover:shadow-md">
+                    All Items
+                </button>
+                <button onclick="filterCategory('starters')" class="category-pill px-6 py-2 rounded-full bg-white border border-gray-200 text-gray-700 font-medium whitespace-nowrap shadow-sm hover:shadow-md">
+                    <i class="fas fa-drumstick-bite mr-2"></i>Starters
+                </button>
+                <button onclick="filterCategory('mains')" class="category-pill px-6 py-2 rounded-full bg-white border border-gray-200 text-gray-700 font-medium whitespace-nowrap shadow-sm hover:shadow-md">
+                    <i class="fas fa-hamburger mr-2"></i>Main Course
+                </button>
+                <button onclick="filterCategory('pizza')" class="category-pill px-6 py-2 rounded-full bg-white border border-gray-200 text-gray-700 font-medium whitespace-nowrap shadow-sm hover:shadow-md">
+                    <i class="fas fa-pizza-slice mr-2"></i>Pizza
+                </button>
+                <button onclick="filterCategory('desserts')" class="category-pill px-6 py-2 rounded-full bg-white border border-gray-200 text-gray-700 font-medium whitespace-nowrap shadow-sm hover:shadow-md">
+                    <i class="fas fa-ice-cream mr-2"></i>Desserts
+                </button>
+                <button onclick="filterCategory('drinks')" class="category-pill px-6 py-2 rounded-full bg-white border border-gray-200 text-gray-700 font-medium whitespace-nowrap shadow-sm hover:shadow-md">
+                    <i class="fas fa-juice-glass mr-2"></i>Drinks
+                </button>
+            </div>
+        </div>
+
+        <!-- Menu Grid -->
+        <div class="max-w-7xl mx-auto px-4 pb-24" id="menu-section">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-serif font-bold text-gray-900">Our Menu</h2>
+                <div class="flex items-center space-x-2 text-sm text-gray-600">
+                    <span class="w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span>Available Now</span>
+                    <span class="w-2 h-2 bg-red-500 rounded-full ml-3"></span>
+                    <span>Out of Stock</span>
+                </div>
+            </div>
+            
+            <div id="menu-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Menu items will be injected here by JavaScript -->
+            </div>
+        </div>
+    </div>
+    <div id="admin-panel" class="admin-panel pt-16 min-h-screen bg-gray-100">
+        <div class="max-w-7xl mx-auto px-4 py-8">
+            <div class="flex justify-between items-center mb-8">
+                <div>
+                    <h1 class="text-3xl font-serif font-bold text-gray-900">Admin Dashboard</h1>
+                    <p class="text-gray-600 mt-1">Manage menu items, orders, and availability</p>
+                </div>
+                <button onclick="showCustomerView()" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg font-medium transition">
+                    <i class="fas fa-arrow-left mr-2"></i>Back to Menu
+                </button>
+            </div>
+
+            <!-- Stats Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">Total Orders Today</p>
+                            <p class="text-2xl font-bold text-gray-900 mt-1" id="admin-total-orders">24</p>
+                        </div>
+                        <div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center text-blue-600">
+                            <i class="fas fa-receipt text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">Revenue</p>
+                            <p class="text-2xl font-bold text-gray-900 mt-1" id="admin-revenue">₹1,248</p>
+                        </div>
+                        <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center text-green-600">
+                            <i class="fas fa-INR-sign text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">Active Tables</p>
+                            <p class="text-2xl font-bold text-gray-900 mt-1">8</p>
+                        </div>
+                        <div class="w-12 h-12 bg-brand-100 rounded-full flex items-center justify-center text-brand-600">
+                            <i class="fas fa-chair text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium text-gray-600">Pending Orders</p>
+                            <p class="text-2xl font-bold text-gray-900 mt-1" id="admin-pending">3</p>
+                        </div>
+                        <div class="w-12 h-12 bg-yellow-100 rounded-full flex items-center justify-center text-yellow-600">
+                            <i class="fas fa-clock text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin Tabs -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <div class="border-b border-gray-200">
+                    <nav class="flex space-x-8 px-6">
+                        <button onclick="switchAdminTab('menu')" class="admin-tab active py-4 px-1 border-b-2 border-brand-500 font-medium text-brand-600" data-tab="menu">
+                            Menu Management
+                        </button>
+                        <button onclick="switchAdminTab('orders')" class="admin-tab py-4 px-1 border-b-2 border-transparent font-medium text-gray-500 hover:text-gray-700" data-tab="orders">
+                            Live Orders
+                        </button>
+                        <button onclick="switchAdminTab('qr')" class="admin-tab py-4 px-1 border-b-2 border-transparent font-medium text-gray-500 hover:text-gray-700" data-tab="qr">
+                            QR Codes
+                        </button>
+                    </nav>
+                </div>
+
+                <!-- Menu Management Tab -->
+                <div id="tab-menu" class="admin-tab-content p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-lg font-semibold text-gray-900">Menu Items</h3>
+                        <button onclick="openAddItemModal()" class="px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-lg font-medium transition flex items-center space-x-2">
+                            <i class="fas fa-plus"></i>
+                            <span>Add New Item</span>
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-gray-50 border-b border-gray-200">
+                                <tr>
+                                    <th class="px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Item</th>
+                                    <th class="px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Category</th>
+                                    <th class="px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Price</th>
+                                    <th class="px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
+                                    <th class="px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-menu-table" class="divide-y divide-gray-200">
+                                <!-- Admin menu items injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Orders Tab -->
+                <div id="tab-orders" class="admin-tab-content hidden p-6">
+                    <div class="space-y-4" id="orders-list">
+                        <!-- Orders injected here -->
+                    </div>
+                </div>
+
+                <!-- QR Codes Tab -->
+                <div id="tab-qr" class="admin-tab-content hidden p-6">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="col-span-2">
+                            <h3 class="text-lg font-semibold text-gray-900 mb-4">Generate Table QR Codes</h3>
+                            <div class="flex space-x-4 mb-6">
+                                <input type="number" id="table-start" placeholder="Start Table #" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent" value="1">
+                                <input type="number" id="table-end" placeholder="End Table #" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent" value="20">
+                                <button onclick="generateQRCodes()" class="px-6 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-lg font-medium transition">
+                                    Generate
+                                </button>
+                            </div>
+                            <div id="qr-grid" class="grid grid-cols-4 gap-4">
+                                <!-- QR codes generated here -->
+                            </div>
+                        </div>
+                        <div class="bg-gray-50 rounded-xl p-6 border border-gray-200">
+                            <h4 class="font-semibold text-gray-900 mb-2">Instructions</h4>
+                            <ul class="space-y-2 text-sm text-gray-600">
+                                <li class="flex items-start space-x-2">
+                                    <i class="fas fa-check-circle text-green-500 mt-0.5"></i>
+                                    <span>Print and place on tables</span>
+                                </li>
+                                <li class="flex items-start space-x-2">
+                                    <i class="fas fa-check-circle text-green-500 mt-0.5"></i>
+                                    <span>Each code links to specific table</span>
+                                </li>
+                                <li class="flex items-start space-x-2">
+                                    <i class="fas fa-check-circle text-green-500 mt-0.5"></i>
+                                    <span>Waterproof recommended</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cart Sidebar -->
+    <div id="cart-overlay" onclick="toggleCart()" class="fixed inset-0 bg-black/50 z-50 hidden opacity-0 transition-opacity duration-300"></div>
+    <div id="cart-sidebar" class="cart-sidebar fixed right-0 top-0 h-full w-full max-w-md bg-white z-50 shadow-2xl flex flex-col">
+        <div class="flex items-center justify-between p-6 border-b border-gray-200 bg-gray-50">
+            <h2 class="text-xl font-serif font-bold text-gray-900">Your Order</h2>
+            <button onclick="toggleCart()" class="w-8 h-8 rounded-full bg-gray-200 hover:bg-gray-300 flex items-center justify-center transition">
+                <i class="fas fa-times text-gray-600"></i>
+            </button>
+        </div>
+        
+        <div id="cart-items" class="flex-1 overflow-y-auto p-6 space-y-4">
+            <div class="text-center text-gray-500 py-12">
+                <i class="fas fa-shopping-basket text-4xl mb-3 text-gray-300"></i>
+                <p>Your cart is empty</p>
+                <button onclick="toggleCart(); scrollToMenu()" class="mt-4 text-brand-600 font-medium hover:underline">Browse Menu</button>
+            </div>
+        </div>
+
+        <div class="border-t border-gray-200 p-6 bg-gray-50 space-y-4">
+            <div class="flex justify-between text-gray-600">
+                <span>Subtotal</span>
+                <span id="cart-subtotal">₹0.00</span>
+            </div>
+            <div class="flex justify-between text-gray-600">
+                <span>Tax (8%)</span>
+                <span id="cart-tax">₹0.00</span>
+            </div>
+            <div class="flex justify-between text-xl font-bold text-gray-900 pt-2 border-t border-gray-300">
+                <span>Total</span>
+                <span id="cart-total">₹0.00</span>
+            </div>
+            <button onclick="placeOrder()" id="checkout-btn" disabled class="w-full py-4 bg-brand-600 hover:bg-brand-500 disabled:bg-gray-300 disabled:cursor-not-allowed text-white rounded-xl font-bold text-lg transition shadow-lg flex items-center justify-center space-x-2">
+                <span>Place Order</span>
+                <i class="fas fa-arrow-right"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- QR Scanner Modal -->
+    <div id="qr-modal" class="fixed inset-0 bg-black/90 z-50 hidden flex items-center justify-center p-4">
+        <div class="relative w-full max-w-lg">
+            <button onclick="closeQRScanner()" class="absolute -top-12 right-0 text-white hover:text-gray-300 transition">
+                <i class="fas fa-times text-2xl"></i>
+            </button>
+            <div class="bg-white rounded-2xl overflow-hidden">
+                <div class="relative h-96 bg-black">
+                    <div class="absolute inset-0 qr-scanner-overlay flex items-center justify-center">
+                        <div class="w-64 h-64 border-2 border-brand-500 rounded-2xl relative">
+                            <div class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-brand-500 -mt-1 -ml-1"></div>
+                            <div class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-brand-500 -mt-1 -mr-1"></div>
+                            <div class="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-brand-500 -mb-1 -ml-1"></div>
+                            <div class="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-brand-500 -mb-1 -mr-1"></div>
+                            <div class="absolute inset-0 flex items-center justify-center">
+                                <div class="w-full h-0.5 bg-brand-500/50 animate-pulse"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="absolute bottom-4 left-0 right-0 text-center text-white text-sm">
+                        Position QR code within frame
+                    </div>
+                </div>
+                <div class="p-6 text-center">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-2">Scan Table QR Code</h3>
+                    <p class="text-gray-600 mb-4">Point your camera at the QR code on your table</p>
+                    <button onclick="simulateScan()" class="px-6 py-2 bg-brand-600 hover:bg-brand-500 text-white rounded-lg font-medium transition">
+                        Simulate Scan (Demo)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-full shadow-2xl flex items-center space-x-3 transition-all duration-300 opacity-0 translate-y-10 z-50">
+        <i class="fas fa-check-circle text-green-400"></i>
+        <span id="toast-message">Item added to cart</span>
+    </div>
+
+    <script>
+        // Data Store
+        let menuItems = [
+            { id: 1, name: "Boti Kabab", category: "starters", price: 130, available: true, image: "https://images.unsplash.com/photo-1603360946369-dc9bb6258143?w=400&h=300&fit=crop", description: "Slices of fresh tomato, slivered red onions with parsley, and a side of creamy white tzatziki sauce" },
+            { id: 2, name: "Slaw Cheeseburger", category: "starters", price: 270, available: true, image: "https://images.unsplash.com/photo-1606755962773-d324e0a13086?w=400&h=300&fit=crop", description: "Melted cheese, crunchy pickles, tangy slaw drizzled with house sauce on brioche" },
+            { id: 3, name: "Butter Chicken", category: "starters", price: 180, available: false, image: "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?w=400&h=300&fit=crop", description: "Tender chicken in a rich, creamy tomato gravy" },
+            { id: 4, name: "Crispy Nachos", category: "starters", price: 200, available: true, image: "https://images.unsplash.com/photo-1513456852971-30c0b8199d4d?w=400&h=300&fit=crop", description: "Crunchy tortilla chips topped with cheese and served with flavorful dips"},
+            { id: 5, name: "Classic Beef Burger", category: "mains", price: 240, available: true, image: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&h=300&fit=crop", description: "Angus beef, cheddar, lettuce, tomato, special sauce" },
+            { id: 6, name: "Chicken Club Sandwich", category: "mains", price: 310, available: true, image: "https://images.unsplash.com/photo-1550547660-d9450f859349?w=400&h=300&fit=crop", description: "Grilled chicken, lettuce, and toasted bread" },
+            { id: 7, name: "Chicken Alfredo Pasta", category: "mains", price: 190, available: true, image: "https://images.unsplash.com/photo-1626844131082-256783844137?w=400&h=300&fit=crop", description: "Fettuccine with creamy parmesan sauce" },
+            { id: 8, name: "Veg Fried Rice", category: "mains", price: 170, available: false, image: "https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=400&h=300&fit=crop", description: "Healthy fried rice loaded with fresh vegetables"},
+            { id: 9, name: "Golden Fried Chicken", category: "pizza", price: 220, available: true, image: "https://images.unsplash.com/photo-1562967916-eb82221dfb92?w=400&h=300&fit=crop", description: "Golden crispy fried chicken with juicy inside" },
+            { id: 10, name: "Thin Crust Chicken", category: "pizza", price: 289, available: true, image: "https://images.unsplash.com/photo-1594007654729-407eedc4be65?w=400&h=300&fit=crop", description: "Crispy thin crust pizza with rich toppings" },
+            { id: 11, name: "Fresh Basil Pizza", category: "pizza", price: 240, available: false, image: "https://images.unsplash.com/photo-1588315029754-2dd089d39a1a?w=400&h=300&fit=crop", description: "Crispy pizza with fresh basil, cheese, and tomato sauce"},
+            { id: 12, name: "Classic Pizza", category: "pizza", price: 230, available: true, image: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400&h=300&fit=crop", description: "Tomato sauce, melted cheese, and crispy crust" },
+            { id: 13, name: "Coffee Cream Dessert", category: "desserts", price: 210, available: true, image: "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=400&h=300&fit=crop", description: "Classic italian coffee-flavored desert" },
+            { id: 14, name: "Oreo Chocolate Sundae", category: "desserts", price: 169, available: false, image: "https://images.unsplash.com/photo-1563805042-7684c019e1cb?w=400&h=300&fit=crop", description: "Creamy chocolate dessert layered with oreo crumbs, ice cream, and rich chocolate drizzle "},
+            { id: 15, name: "Brownie Ice Cream Delight", category: "desserts", price: 149, available: true, image: "https://images.unsplash.com/photo-1551024506-0bccd828d307?w=400&h=300&fit=crop", description: "Warm brownie with ice cream, chocolate and caramal drizzle"},
+            { id: 16, name: "Chocolate Lava Cake", category: "desserts", price: 280, available: true, image: "https://images.unsplash.com/photo-1624353365286-3f8d62daad51?w=400&h=300&fit=crop", description: "Warm chocolate cake with vanilla ice cream" },
+            { id: 17, name: "Strawberry Lemon Mint", category: "drinks", price: 90, available: true, image: "https://images.unsplash.com/photo-1497534446932-c925b458314e?w=400&h=300&fit=crop", description: "Perfect summer smoothie"},
+            { id: 18, name: "Fresh Lemonade", category: "drinks", price: 60, available: true, image: "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?w=400&h=300&fit=crop", description: "House-made with fresh mint"},
+            { id: 19, name: "Classic Cappuccino", category: "drinks", price: 50, available: true, image: "https://images.unsplash.com/photo-1561047029-3000c68339ca?w=400&h=300&fit=crop", description: "Rich espresso with steamed milk and creamy foam, finished with smooth latte art" },
+            { id: 20, name: "Berry Delight Smoothie", category: "drinks", price: 130, available: false, image: "https://images.unsplash.com/photo-1553530666-ba11a7da3888?w=400&h=300&fit=crop", description: "A smooth blend of strawberries and blueberries, fresh, creamy, and naturally sweet"}
+        ];
+
+        let cart = [];
+        let orders = [];
+        let currentCategory = 'all';
+        let currentTable = 20;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            renderMenu();
+            updateTime();
+            setInterval(updateTime, 1000);
+            loadOrders();
+        });
+
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('current-time').textContent = now.toLocaleTimeString('en-IN', { 
+                hour: '2-digit', 
+                minute: '2-digit' 
+            });
+        }
+
+        // Menu Functions
+        function renderMenu() {
+            const grid = document.getElementById('menu-grid');
+            grid.innerHTML = '';
+            
+            const filtered = currentCategory === 'all' 
+                ? menuItems 
+                : menuItems.filter(item => item.category === currentCategory);
+
+            filtered.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'menu-item-card bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 animate-slide-up';
+                card.style.animationDelay = `${index * 0.05}s`;
+                
+                card.innerHTML = `
+                    <div class="relative h-48 overflow-hidden">
+                        <img src="${item.image}" alt="${item.name}" class="w-full h-full object-cover transition duration-500 hover:scale-110">
+                        ${!item.available ? `
+                            <div class="absolute inset-0 bg-black/60 flex items-center justify-center">
+                                <span class="bg-red-500 text-white px-4 py-2 rounded-full font-bold text-sm transform -rotate-12">OUT OF STOCK</span>
+                            </div>
+                        ` : ''}
+                        <div class="absolute top-3 right-3">
+                            <span class="availability-badge px-3 py-1 rounded-full text-xs font-bold ${item.available ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}">
+                                ${item.available ? 'Available' : 'Unavailable'}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="p-5">
+                        <div class="flex justify-between items-start mb-2">
+                            <h3 class="text-lg font-bold text-gray-900 leading-tight">${item.name}</h3>
+                            <span class="text-xl font-bold text-brand-600">₹${item.price.toFixed(2)}</span>
+                        </div>
+                        <p class="text-gray-600 text-sm mb-4 line-clamp-2">${item.description}</p>
+                        <button onclick="addToCart(${item.id})" ${!item.available ? 'disabled' : ''} 
+                            class="w-full py-3 rounded-xl font-semibold transition flex items-center justify-center space-x-2 ${item.available ? 'bg-brand-600 hover:bg-brand-500 text-white shadow-lg hover:shadow-xl' : 'bg-gray-100 text-gray-400 cursor-not-allowed'}">
+                            <i class="fas ${item.available ? 'fa-plus' : 'fa-times'}"></i>
+                            <span>${item.available ? 'Add to Order' : 'Unavailable'}</span>
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function filterCategory(category) {
+            currentCategory = category;
+            
+            // Update pills
+            document.querySelectorAll('.category-pill').forEach(pill => {
+                pill.classList.remove('active');
+            });
+            event.target.closest('button').classList.add('active');
+            
+            renderMenu();
+        }
+
+        // Cart Functions
+        function addToCart(itemId) {
+            const item = menuItems.find(i => i.id === itemId);
+            if (!item || !item.available) return;
+
+            const existing = cart.find(i => i.id === itemId);
+            if (existing) {
+                existing.quantity++;
+            } else {
+                cart.push({ ...item, quantity: 1 });
+            }
+            
+            updateCart();
+            showToast(`${item.name} added to cart`);
+            
+            // Animate cart icon
+            const cartBtn = document.querySelector('.fa-shopping-bag').parentElement;
+            cartBtn.classList.add('scale-110');
+            setTimeout(() => cartBtn.classList.remove('scale-110'), 200);
+        }
+
+        function removeFromCart(itemId) {
+            cart = cart.filter(i => i.id !== itemId);
+            updateCart();
+        }
+
+        function updateQuantity(itemId, delta) {
+            const item = cart.find(i => i.id === itemId);
+            if (item) {
+                item.quantity += delta;
+                if (item.quantity <= 0) {
+                    removeFromCart(itemId);
+                } else {
+                    updateCart();
+                }
+            }
+        }
+
+        function updateCart() {
+            const cartItems = document.getElementById('cart-items');
+            const cartCount = document.getElementById('cart-count');
+            const subtotalEl = document.getElementById('cart-subtotal');
+            const taxEl = document.getElementById('cart-tax');
+            const totalEl = document.getElementById('cart-total');
+            const checkoutBtn = document.getElementById('checkout-btn');
+
+            const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+            cartCount.textContent = totalItems;
+            
+            if (totalItems > 0) {
+                cartCount.classList.remove('scale-0');
+                cartCount.classList.add('scale-100');
+            } else {
+                cartCount.classList.remove('scale-100');
+                cartCount.classList.add('scale-0');
+            }
+
+            if (cart.length === 0) {
+                cartItems.innerHTML = `
+                    <div class="text-center text-gray-500 py-12">
+                        <i class="fas fa-shopping-basket text-4xl mb-3 text-gray-300"></i>
+                        <p>Your cart is empty</p>
+                        <button onclick="toggleCart(); scrollToMenu()" class="mt-4 text-brand-600 font-medium hover:underline">Browse Menu</button>
+                    </div>
+                `;
+                checkoutBtn.disabled = true;
+            } else {
+                cartItems.innerHTML = cart.map(item => `
+                    <div class="flex items-center space-x-4 bg-gray-50 p-4 rounded-xl">
+                        <img src="${item.image}" alt="${item.name}" class="w-16 h-16 rounded-lg object-cover">
+                        <div class="flex-1">
+                            <h4 class="font-semibold text-gray-900">${item.name}</h4>
+                            <p class="text-brand-600 font-bold">₹${(item.price * item.quantity).toFixed(2)}</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <button onclick="updateQuantity(${item.id}, -1)" class="quantity-btn w-8 h-8 rounded-full bg-white border border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-100">
+                                <i class="fas fa-minus text-xs"></i>
+                            </button>
+                            <span class="font-semibold w-6 text-center">${item.quantity}</span>
+                            <button onclick="updateQuantity(${item.id}, 1)" class="quantity-btn w-8 h-8 rounded-full bg-white border border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-100">
+                                <i class="fas fa-plus text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+                checkoutBtn.disabled = false;
+            }
+
+            const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            const tax = subtotal * 0.08;
+            const total = subtotal + tax;
+
+            subtotalEl.textContent = `₹${subtotal.toFixed(2)}`;
+            taxEl.textContent = `₹${tax.toFixed(2)}`;
+            totalEl.textContent = `₹${total.toFixed(2)}`;
+        }
+
+        function toggleCart() {
+            const sidebar = document.getElementById('cart-sidebar');
+            const overlay = document.getElementById('cart-overlay');
+            
+            if (sidebar.classList.contains('open')) {
+                sidebar.classList.remove('open');
+                overlay.classList.add('hidden');
+                setTimeout(() => overlay.classList.remove('opacity-100'), 300);
+            } else {
+                sidebar.classList.add('open');
+                overlay.classList.remove('hidden');
+                setTimeout(() => overlay.classList.add('opacity-100'), 10);
+            }
+        }
+
+        function placeOrder() {
+            if (cart.length === 0) return;
+
+            const order = {
+                id: Date.now(),
+                table: currentTable,
+                items: [...cart],
+                status: 'pending',
+                timestamp: new Date(),
+                total: cart.reduce((sum, item) => sum + (item.price * item.quantity), 0) * 1.08
+            };
+
+            orders.unshift(order);
+            saveOrders();
+            
+            cart = [];
+            updateCart();
+            toggleCart();
+            
+            showToast('Order placed successfully! Your food is being prepared.');
+            updateAdminStats();
+            
+            // Simulate order status updates
+            setTimeout(() => updateOrderStatus(order.id, 'preparing'), 2000);
+            setTimeout(() => updateOrderStatus(order.id, 'ready'), 5000);
+        }
+
+        // Admin Functions
+        function toggleAdminPanel() {
+            document.getElementById('customer-view').classList.add('hidden');
+            document.getElementById('admin-panel').classList.add('active');
+            renderAdminMenu();
+            renderOrders();
+        }
+
+        function showCustomerView() {
+            document.getElementById('admin-panel').classList.remove('active');
+            document.getElementById('customer-view').classList.remove('hidden');
+        }
+
+        function switchAdminTab(tab) {
+            document.querySelectorAll('.admin-tab').forEach(t => {
+                t.classList.remove('active', 'border-brand-500', 'text-brand-600');
+                t.classList.add('border-transparent', 'text-gray-500');
+            });
+            event.target.classList.add('active', 'border-brand-500', 'text-brand-600');
+            event.target.classList.remove('border-transparent', 'text-gray-500');
+
+            document.querySelectorAll('.admin-tab-content').forEach(c => c.classList.add('hidden'));
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+        }
+
+        function renderAdminMenu() {
+            const tbody = document.getElementById('admin-menu-table');
+            tbody.innerHTML = menuItems.map(item => `
+                <tr class="hover:bg-gray-50 transition">
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                            <img src="${item.image}" alt="${item.name}" class="w-10 h-10 rounded-lg object-cover mr-3">
+                            <div>
+                                <div class="text-sm font-medium text-gray-900">${item.name}</div>
+                                <div class="text-sm text-gray-500">${item.description.substring(0, 30)}...</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-800 capitalize">${item.category}</span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">₹${item.price.toFixed(2)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <button onclick="toggleItemAvailability(${item.id})" class="relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${item.available ? 'bg-green-600' : 'bg-gray-200'}">
+                            <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${item.available ? 'translate-x-5' : 'translate-x-0'}"></span>
+                        </button>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <button onclick="deleteItem(${item.id})" class="text-red-600 hover:text-red-900 mr-3"><i class="fas fa-trash"></i></button>
+                        <button class="text-brand-600 hover:text-brand-900"><i class="fas fa-edit"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function toggleItemAvailability(id) {
+            const item = menuItems.find(i => i.id === id);
+            if (item) {
+                item.available = !item.available;
+                renderAdminMenu();
+                renderMenu();
+                showToast(`${item.name} is now ${item.available ? 'available' : 'unavailable'}`);
+            }
+        }
+
+        function deleteItem(id) {
+            if (confirm('Are you sure you want to delete this item?')) {
+                menuItems = menuItems.filter(i => i.id !== id);
+                renderAdminMenu();
+                renderMenu();
+            }
+        }
+
+        function openAddItemModal() {
+            const name = prompt('Item name:');
+            if (!name) return;
+            const price = parseFloat(prompt('Price:'));
+            const category = prompt('Category (starters, mains, pizza, desserts, drinks):');
+            
+            const newItem = {
+                id: Date.now(),
+                name,
+                price,
+                category: category || 'mains',
+                available: true,
+                image: `https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400&h=300&fit=crop`,
+                description: 'New menu item'
+            };
+            
+            menuItems.push(newItem);
+            renderAdminMenu();
+            renderMenu();
+            showToast('New item added successfully');
+        }
+
+        function renderOrders() {
+            const container = document.getElementById('orders-list');
+            if (orders.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-8">No orders yet</p>';
+                return;
+            }
+
+            container.innerHTML = orders.map(order => `
+                <div class="bg-gray-50 rounded-xl p-6 border border-gray-200">
+                    <div class="flex justify-between items-start mb-4">
+                        <div>
+                            <div class="flex items-center space-x-2 mb-1">
+                                <span class="text-lg font-bold text-gray-900">Order #${order.id.toString().slice(-4)}</span>
+                                <span class="px-2 py-1 rounded-full text-xs font-bold ${getStatusColor(order.status)}">${order.status.toUpperCase()}</span>
+                            </div>
+                            <p class="text-sm text-gray-600">Table ${order.table} • ${new Date(order.timestamp).toLocaleTimeString()}</p>
+                        </div>
+                        <span class="text-xl font-bold text-gray-900">₹${order.total.toFixed(2)}</span>
+                    </div>
+                    <div class="space-y-2 mb-4">
+                        ${order.items.map(item => `
+                            <div class="flex justify-between text-sm">
+                                <span class="text-gray-700">${item.quantity}x ${item.name}</span>
+                                <span class="text-gray-900">₹${(item.price * item.quantity).toFixed(2)}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="flex space-x-2">
+                        ${order.status === 'pending' ? `
+                            <button onclick="updateOrderStatus(${order.id}, 'preparing')" class="flex-1 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition">Start Preparing</button>
+                        ` : ''}
+                        ${order.status === 'preparing' ? `
+                            <button onclick="updateOrderStatus(${order.id}, 'ready')" class="flex-1 py-2 bg-green-600 hover:bg-green-500 text-white rounded-lg text-sm font-medium transition">Mark Ready</button>
+                        ` : ''}
+                        ${order.status === 'ready' ? `
+                            <button onclick="updateOrderStatus(${order.id}, 'completed')" class="flex-1 py-2 bg-gray-600 hover:bg-gray-500 text-white rounded-lg text-sm font-medium transition">Complete</button>
+                        ` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function getStatusColor(status) {
+            const colors = {
+                pending: 'bg-yellow-100 text-yellow-800',
+                preparing: 'bg-blue-100 text-blue-800',
+                ready: 'bg-green-100 text-green-800',
+                completed: 'bg-gray-100 text-gray-800'
+            };
+            return colors[status] || 'bg-gray-100 text-gray-800';
+        }
+
+        function updateOrderStatus(orderId, status) {
+            const order = orders.find(o => o.id === orderId);
+            if (order) {
+                order.status = status;
+                renderOrders();
+                updateAdminStats();
+            }
+        }
+
+        function updateAdminStats() {
+            document.getElementById('admin-total-orders').textContent = orders.length;
+            document.getElementById('admin-pending').textContent = orders.filter(o => o.status === 'pending').length;
+            const revenue = orders.filter(o => o.status === 'completed').reduce((sum, o) => sum + o.total, 0);
+            document.getElementById('admin-revenue').textContent = `₹${revenue.toFixed(0)}`;
+        }
+
+        function saveOrders() {
+            localStorage.setItem('qr_menu_orders', JSON.stringify(orders));
+        }
+
+        function loadOrders() {
+            const saved = localStorage.getItem('qr_menu_orders');
+            if (saved) {
+                orders = JSON.parse(saved);
+                updateAdminStats();
+            }
+        }
+
+        // QR Code Functions
+        function showQRScanner() {
+            document.getElementById('qr-modal').classList.remove('hidden');
+        }
+
+        function closeQRScanner() {
+            document.getElementById('qr-modal').classList.add('hidden');
+        }
+
+        function simulateScan() {
+            closeQRScanner();
+            currentTable = Math.floor(Math.random() * 20) + 1;
+            document.getElementById('table-number').textContent = currentTable;
+            showToast(`Connected to Table ${currentTable}`);
+            scrollToMenu();
+        }
+
+        function generateQRCodes() {
+            const start = parseInt(document.getElementById('table-start').value) || 1;
+            const end = parseInt(document.getElementById('table-end').value) || 20;
+            const grid = document.getElementById('qr-grid');
+            
+            grid.innerHTML = '';
+            for (let i = start; i <= end; i++) {
+                const qrDiv = document.createElement('div');
+                qrDiv.className = 'bg-white p-4 rounded-xl border border-gray-200 text-center';
+                qrDiv.innerHTML = `
+                    <div class="w-24 h-24 mx-auto mb-2 bg-gray-900 rounded-lg flex items-center justify-center text-white text-2xl">
+                        <i class="fas fa-qrcode"></i>
+                    </div>
+                    <p class="font-bold text-gray-900">Table ${i}</p>
+                    <p class="text-xs text-gray-500">Scan to order</p>
+                `;
+                grid.appendChild(qrDiv);
+            }
+        }
+
+        // Utility Functions
+        function scrollToMenu() {
+            document.getElementById('menu-section').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            toast.classList.remove('opacity-0', 'translate-y-10');
+            
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-10');
+            }, 3000);
+        }
+
+        // Close cart on escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (document.getElementById('cart-sidebar').classList.contains('open')) {
+                    toggleCart();
+                }
+                if (!document.getElementById('qr-modal').classList.contains('hidden')) {
+                    closeQRScanner();
+                }
+            }
+        });
+    </script>
+</body>
+</html>
